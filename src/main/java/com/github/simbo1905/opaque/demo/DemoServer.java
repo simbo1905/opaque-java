@@ -280,9 +280,13 @@ public class DemoServer {
         @Override
         public void handle(HttpExchange exchange) throws IOException {
             String[] users = opaqueServer.getRegisteredUsers();
-            String userList = String.join("\",\"", users);
-            String responseJson = String.format("{\"registered_users\":[\"%s\"]}", userList);
-            sendResponse(exchange, 200, responseJson, "application/json");
+            StringBuilder sb = new StringBuilder("{\"registered_users\":[");
+            for (int i = 0; i < users.length; i++) {
+                if (i > 0) sb.append(",");
+                sb.append("\"").append(escapeJson(users[i])).append("\"");
+            }
+            sb.append("]}");
+            sendResponse(exchange, 200, sb.toString(), "application/json");
         }
     }
     
@@ -306,21 +310,68 @@ public class DemoServer {
     
     private static Map<String, String> parseJson(String json) {
         // Simple JSON parser for our use case
+        // This is intentionally simple and only handles our specific JSON format
+        // For production use, consider using a proper JSON library as a test dependency
         Map<String, String> result = new HashMap<>();
         json = json.trim();
         if (json.startsWith("{") && json.endsWith("}")) {
-            json = json.substring(1, json.length() - 1);
-            String[] pairs = json.split(",");
-            for (String pair : pairs) {
-                String[] keyValue = pair.split(":", 2);
-                if (keyValue.length == 2) {
-                    String key = keyValue[0].trim().replace("\"", "");
-                    String value = keyValue[1].trim().replace("\"", "");
-                    result.put(key, value);
+            json = json.substring(1, json.length() - 1).trim();
+            
+            // Parse key-value pairs more carefully
+            int pos = 0;
+            while (pos < json.length()) {
+                // Skip whitespace
+                while (pos < json.length() && Character.isWhitespace(json.charAt(pos))) pos++;
+                if (pos >= json.length()) break;
+                
+                // Find key
+                if (json.charAt(pos) != '"') break;
+                int keyStart = pos + 1;
+                int keyEnd = json.indexOf('"', keyStart);
+                if (keyEnd == -1) break;
+                String key = json.substring(keyStart, keyEnd);
+                
+                // Find colon
+                pos = keyEnd + 1;
+                while (pos < json.length() && Character.isWhitespace(json.charAt(pos))) pos++;
+                if (pos >= json.length() || json.charAt(pos) != ':') break;
+                pos++;
+                
+                // Skip whitespace after colon
+                while (pos < json.length() && Character.isWhitespace(json.charAt(pos))) pos++;
+                if (pos >= json.length()) break;
+                
+                // Find value
+                String value;
+                if (json.charAt(pos) == '"') {
+                    int valueStart = pos + 1;
+                    int valueEnd = json.indexOf('"', valueStart);
+                    if (valueEnd == -1) break;
+                    value = json.substring(valueStart, valueEnd);
+                    pos = valueEnd + 1;
+                } else {
+                    // Non-string value (number, boolean, etc.)
+                    int valueStart = pos;
+                    while (pos < json.length() && json.charAt(pos) != ',' && json.charAt(pos) != '}') pos++;
+                    value = json.substring(valueStart, pos).trim();
                 }
+                
+                result.put(key, value);
+                
+                // Skip comma
+                while (pos < json.length() && (Character.isWhitespace(json.charAt(pos)) || json.charAt(pos) == ',')) pos++;
             }
         }
         return result;
+    }
+    
+    private static String escapeJson(String str) {
+        if (str == null) return "";
+        return str.replace("\\", "\\\\")
+                  .replace("\"", "\\\"")
+                  .replace("\n", "\\n")
+                  .replace("\r", "\\r")
+                  .replace("\t", "\\t");
     }
     
     private static String generateSessionId() {

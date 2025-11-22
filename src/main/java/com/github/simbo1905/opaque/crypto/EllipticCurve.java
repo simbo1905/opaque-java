@@ -20,7 +20,6 @@ public class EllipticCurve {
     
     private static final String CURVE_NAME = "secp256r1";
     private static final int SCALAR_LENGTH = 32;
-    private static final int POINT_LENGTH = 65; // Uncompressed point: 0x04 || x || y
     
     /**
      * Generate a random scalar (private key)
@@ -49,9 +48,5 @@ public class EllipticCurve {
     
     public static int getScalarLength() {
         return SCALAR_LENGTH;
-    }
-    
-    public static int getPointLength() {
-        return POINT_LENGTH;
     }
 }
